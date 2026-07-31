@@ -66,14 +66,16 @@ def test_api_smoke_routes():
         assert ready.json()["status"] == "ready"
 
         models = client.get("/v1/models").json()
-        assert models["data"][0]["id"] == settings.chat_model
+        model_ids = {model["id"] for model in models["data"]}
+        assert settings.chat_model in model_ids
+        assert settings.rag_model in model_ids
 
         response = client.post(
             "/v1/chat/completions",
             json={
                 "model": settings.chat_model,
                 "stream": False,
-                "messages": [{"role": "user", "content": "say hello"}],
+                "messages": [{"role": "user", "content": "answer the smoke test"}],
             },
         )
         assert response.status_code == 200

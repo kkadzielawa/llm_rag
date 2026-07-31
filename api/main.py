@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from agent import StreamEvent, run_agent
@@ -29,24 +30,25 @@ def _get_runtime(app: FastAPI) -> tuple[Settings, AppClients, Observability]:
 
 
 def _model_list_response(settings: Settings) -> dict[str, Any]:
+    def model_data(model_id: str, owner: str) -> dict[str, Any]:
+        return {
+            "id": model_id,
+            "object": "model",
+            "created": 0,
+            "owned_by": owner,
+        }
+
     return {
         "object": "list",
         "data": [
-            {
-                "id": settings.chat_model,
-                "object": "model",
-                "created": 0,
-                "owned_by": "ollama",
-            }
+            model_data(settings.chat_model, "ollama"),
+            model_data(settings.rag_model, "llm_rag"),
         ],
     }
 
 
 def _greeting_response() -> dict[str, Any]:
-    return {
-        "id": "chatcmpl",
-        "choices": [{"message": {"role": "assistant", "content": "Hello! How can I help you today?"}}],
-    }
+    return _response_from_text("Hello! How can I help you today?")
 
 
 def _is_short_greeting(user_query: str) -> bool:
@@ -68,6 +70,22 @@ def _response_from_text(text: str) -> dict[str, Any]:
         "id": "chatcmpl",
         "choices": [{"message": {"role": "assistant", "content": text}}],
     }
+
+
+def _plain_data(value: Any) -> Any:
+    if hasattr(value, "model_dump"):
+        return value.model_dump(exclude_none=True)
+    if isinstance(value, dict):
+        return {key: _plain_data(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_plain_data(item) for item in value]
+    return value
+
+
+def _content_from_ollama_response(response: Any) -> str:
+    raw_message = response.get("message", {}) if isinstance(response, dict) else getattr(response, "message", {})
+    message = _plain_data(raw_message)
+    return message.get("content", "") if isinstance(message, dict) else ""
 
 
 def _sse_chunk(content: str) -> str:
@@ -98,12 +116,14 @@ def _ollama_model_names(clients: AppClients) -> set[str]:
         return set()
 
     names: set[str] = set()
-    models = response.get("models", []) if isinstance(response, dict) else []
+    models = response.get("models", []) if isinstance(response, dict) else getattr(response, "models", [])
     for model in models:
         if isinstance(model, dict):
             name = model.get("name") or model.get("model")
-            if name:
-                names.add(str(name))
+        else:
+            name = getattr(model, "name", None) or getattr(model, "model", None)
+        if name:
+            names.add(str(name))
     return names
 
 
@@ -127,6 +147,61 @@ def _ready_check(settings: Settings, clients: AppClients) -> tuple[bool, dict[st
 
     ready = bool(details["qdrant"] and details["ollama"] and not details["models"])
     return ready, details
+
+
+async def _run_direct_chat(
+    request: ChatCompletionRequest,
+    messages: list[dict[str, str]],
+    clients: AppClients,
+    settings: Settings,
+    observability: Observability,
+    trace_input: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    with observability.request(
+        name="direct_chat_completions",
+        input=trace_input,
+        metadata={"request_id": request_id, "stream": False, "gateway_model": request.model},
+        trace_id=request_id,
+        session_id=request_id,
+    ) as trace:
+        with observability.span(
+            trace,
+            name="ollama.chat",
+            as_type="generation",
+            input={"messages": sanitize_messages(messages), "model": settings.chat_model},
+        ) as generation:
+            response = await run_in_threadpool(
+                clients.ollama.chat,
+                model=settings.chat_model,
+                messages=messages,
+                stream=False,
+            )
+            final_text = _content_from_ollama_response(response)
+            generation.update(output=final_text)
+            trace.update(output={"final_text": final_text})
+    observability.flush()
+    return _response_from_text(final_text)
+
+
+def _traced_text_response(
+    text: str,
+    observability: Observability,
+    trace_input: dict[str, Any],
+    request_id: str,
+    *,
+    name: str,
+) -> dict[str, Any]:
+    with observability.request(
+        name=name,
+        input=trace_input,
+        metadata={"request_id": request_id},
+        trace_id=request_id,
+        session_id=request_id,
+    ) as trace:
+        trace.update(output={"final_text": text})
+    observability.flush()
+    return _response_from_text(text)
 
 
 def create_app(
@@ -227,10 +302,8 @@ def create_app(
         current_settings, current_clients, current_observability = _get_runtime(app)
         if not request.messages:
             raise HTTPException(status_code=400, detail="messages must not be empty")
-
-        user_query = request.messages[-1].content
-        if _is_short_greeting(user_query):
-            return _greeting_response()
+        if request.model not in {current_settings.chat_model, current_settings.rag_model}:
+            raise HTTPException(status_code=404, detail=f"Model '{request.model}' is not available")
 
         messages = [{"role": message.role, "content": message.content} for message in request.messages]
         request_id = uuid.uuid4().hex
@@ -241,6 +314,48 @@ def create_app(
             "messages": sanitize_messages(messages),
             "tool_count": len(build_agent_tools()),
         }
+
+        user_query = request.messages[-1].content
+        if _is_short_greeting(user_query):
+            return _traced_text_response(
+                "Hello! How can I help you today?",
+                current_observability,
+                trace_input,
+                request_id,
+                name="greeting_chat_completions",
+            )
+
+        if request.model == current_settings.chat_model:
+            if request.stream:
+                async def direct_event_generator():
+                    result = await _run_direct_chat(
+                        request,
+                        messages,
+                        current_clients,
+                        current_settings,
+                        current_observability,
+                        trace_input,
+                        request_id,
+                    )
+                    content = result["choices"][0]["message"]["content"]
+                    for chunk in content.split():
+                        yield _sse_chunk(chunk + " ")
+                    yield _sse_done()
+
+                return StreamingResponse(
+                    direct_event_generator(),
+                    media_type="text/event-stream",
+                    headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+                )
+            return await _run_direct_chat(
+                request,
+                messages,
+                current_clients,
+                current_settings,
+                current_observability,
+                trace_input,
+                request_id,
+            )
 
         if request.stream:
             async def event_generator():
