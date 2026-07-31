@@ -1,13 +1,14 @@
-version: "3.8"
-
 services:
   llm-server:
     image: ollama/ollama:latest
     container_name: agent_llm_engine
+    gpus: all
     ports:
       - "11434:11434"
     volumes:
       - ./ollama_data:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
     healthcheck:
       test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
       interval: 10s
@@ -29,12 +30,6 @@ services:
       - "6333:6333"
     volumes:
       - ./qdrant_data:/qdrant/storage
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:6333/healthz >/dev/null"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 15s
 
   api-gateway:
     build:
@@ -42,7 +37,7 @@ services:
     container_name: agent_api
     ports:
       - "8000:8000"
-    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
     volumes:
       - ./api:/app
       - ./docs:/app/docs
@@ -52,6 +47,7 @@ services:
       QDRANT_PORT: 6333
       OLLAMA_BASE_URL: http://llm-server:11434
       CHAT_MODEL: qwen2.5:7b
+      RAG_MODEL: llm-rag-qwen
       EMBEDDING_MODEL: nomic-embed-text:latest
       COLLECTION_NAME: knowledge_base
       DOCS_DIR: /app/docs
@@ -67,13 +63,14 @@ services:
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-http://langfuse-web:3000}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-http://langfuse-web:3000}
       WEB_SEARCH_PROVIDER: ${WEB_SEARCH_PROVIDER:-duckduckgo_lite}
       TRACE_FULL_CONTENT: ${TRACE_FULL_CONTENT:-false}
     depends_on:
       llm-server:
         condition: service_healthy
       vector-db:
-        condition: service_healthy
+        condition: service_started
     healthcheck:
       test:
         [
@@ -91,7 +88,7 @@ services:
     ports:
       - "3000:8080"
     environment:
-      OLLAMA_BASE_URL: http://llm-server:11434
+      ENABLE_OLLAMA_API: "false"
       OPENAI_API_BASE_URL: http://api-gateway:8000/v1
       OPENAI_API_KEY: dummy_key
       WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY:-replace_me}

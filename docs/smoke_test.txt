@@ -1,0 +1,2 @@
+The llm_rag smoke test phrase is cobalt lantern.
+This document exists to verify local ingestion and retrieval through Qdrant.

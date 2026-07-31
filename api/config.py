@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     qdrant_port: int = Field(default=6333)
     ollama_base_url: str = Field(default="http://llm-server:11434")
     chat_model: str = Field(default="qwen2.5:7b")
+    rag_model: str = Field(default="llm-rag-qwen")
     embedding_model: str = Field(default="nomic-embed-text:latest")
     collection_name: str = Field(default="knowledge_base")
     docs_dir: str = Field(default="/app/docs")

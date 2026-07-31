@@ -65,9 +65,9 @@ class Observability:
         if trace_id:
             kwargs["trace_context"] = {"trace_id": trace_id}
         if user_id:
-            kwargs["user_id"] = user_id
+            kwargs["metadata"]["user_id"] = user_id
         if session_id:
-            kwargs["session_id"] = session_id
+            kwargs["metadata"]["session_id"] = session_id
 
         with self.client.start_as_current_observation(**kwargs) as observation:
             yield observation

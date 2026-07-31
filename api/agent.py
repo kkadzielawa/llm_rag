@@ -73,6 +73,16 @@ def _chunk_text_for_stream(text: str, chunk_size: int = 3) -> list[str]:
     return [" ".join(words[i : i + chunk_size]) + " " for i in range(0, len(words), chunk_size)]
 
 
+def _plain_data(value: Any) -> Any:
+    if hasattr(value, "model_dump"):
+        return value.model_dump(exclude_none=True)
+    if isinstance(value, dict):
+        return {key: _plain_data(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_plain_data(item) for item in value]
+    return value
+
+
 async def _emit(emit: Callable[[StreamEvent], Any] | None, event: StreamEvent) -> None:
     if emit is None:
         return
@@ -110,7 +120,8 @@ async def run_agent(
                 tools=build_agent_tools(),
                 stream=False,
             )
-            agent_message = response.get("message", {})
+            raw_message = response.get("message", {}) if isinstance(response, dict) else getattr(response, "message", {})
+            agent_message = _plain_data(raw_message)
             generation.update(
                 output=truncate_text(agent_message.get("content", ""), 2000),
                 metadata={"tool_calls": len(agent_message.get("tool_calls", []) or [])},

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -63,7 +64,7 @@ def make_document_id(filepath: str, content_hash: str) -> str:
 
 
 def make_chunk_id(document_id: str, chunk_index: int) -> str:
-    return stable_hash(f"{document_id}:{chunk_index}")
+    return str(uuid.UUID(hex=stable_hash(f"{document_id}:{chunk_index}")[:32]))
 
 
 def should_skip_file(filepath: str) -> bool:
