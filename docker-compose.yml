@@ -1,7 +1,6 @@
-version: '3.8'
+version: "3.8"
 
 services:
-  # 1. The Model Server (GPU Accelerated)
   llm-server:
     image: ollama/ollama:latest
     container_name: agent_llm_engine
@@ -9,6 +8,12 @@ services:
       - "11434:11434"
     volumes:
       - ./ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     deploy:
       resources:
         reservations:
@@ -17,20 +22,6 @@ services:
               count: 1
               capabilities: [gpu]
 
-  # UI for the LLM
-  open-webui:
-    image: ghcr.io/open-webui/open-webui:main
-    container_name: open-webui
-    ports:
-      - "3000:8080"
-    environment:
-      - OLLAMA_BASE_URL=http://llm-server:11434
-      - OPENAI_API_BASE_URL=http://api-gateway:8000/v1
-      - OPENAI_API_KEY=dummy_key
-      - WEBUI_SECRET_KEY=my_secure_secret_key_123
-    restart: always
-
-  # 2. Agent Memory (Vector DB)
   vector-db:
     image: qdrant/qdrant:latest
     container_name: agent_memory
@@ -38,17 +29,73 @@ services:
       - "6333:6333"
     volumes:
       - ./qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:6333/healthz >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
 
-  # 3. Your Tier 1 API
   api-gateway:
-    image: python:3.11-slim
+    build:
+      context: ./api
     container_name: agent_api
     ports:
       - "8000:8000"
-    command: bash -c "pip install --no-cache-dir -r requirements.txt && uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
     volumes:
       - ./api:/app
-    working_dir: /app
+      - ./docs:/app/docs
+      - ./flashrank_cache:/app/flashrank_cache
+    environment:
+      QDRANT_HOST: vector-db
+      QDRANT_PORT: 6333
+      OLLAMA_BASE_URL: http://llm-server:11434
+      CHAT_MODEL: qwen2.5:7b
+      EMBEDDING_MODEL: nomic-embed-text:latest
+      COLLECTION_NAME: knowledge_base
+      DOCS_DIR: /app/docs
+      RAG_VECTOR_SIZE: 768
+      RAG_VECTOR_TOP_K: 15
+      RAG_RETURN_TOP_K: 3
+      RAG_VECTOR_SCORE_THRESHOLD: 0.50
+      RAG_RERANK_SCORE_THRESHOLD: 0.60
+      AGENT_MAX_LOOPS: 5
+      WEB_SEARCH_ENABLED: "true"
+      WEB_SEARCH_TIMEOUT_SECONDS: 10
+      LANGFUSE_ENABLED: ${LANGFUSE_ENABLED:-false}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-http://langfuse-web:3000}
+      WEB_SEARCH_PROVIDER: ${WEB_SEARCH_PROVIDER:-duckduckgo_lite}
+      TRACE_FULL_CONTENT: ${TRACE_FULL_CONTENT:-false}
     depends_on:
-      - llm-server
-      - vector-db
+      llm-server:
+        condition: service_healthy
+      vector-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz').read()\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    ports:
+      - "3000:8080"
+    environment:
+      OLLAMA_BASE_URL: http://llm-server:11434
+      OPENAI_API_BASE_URL: http://api-gateway:8000/v1
+      OPENAI_API_KEY: dummy_key
+      WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY:-replace_me}
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    restart: always
