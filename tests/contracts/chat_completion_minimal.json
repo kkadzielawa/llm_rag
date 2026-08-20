@@ -1,0 +1,11 @@
+{
+  "id": "chatcmpl",
+  "choices": [
+    {
+      "message": {
+        "role": "assistant",
+        "content": "hello there"
+      }
+    }
+  ]
+}

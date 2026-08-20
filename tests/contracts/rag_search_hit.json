@@ -1,0 +1,17 @@
+{
+  "query": "alpha",
+  "hit": true,
+  "context": "[source=notes.txt | chunk=1 | vector_score=0.9500 | rerank_score=0.9700]\nalpha fact",
+  "matches": [
+    {
+      "text": "alpha fact",
+      "source": "notes.txt",
+      "source_path": "/tmp/notes.txt",
+      "doc_id": "doc1",
+      "chunk_id": "chunk1",
+      "chunk_index": 0,
+      "vector_score": 0.95,
+      "rerank_score": 0.97
+    }
+  ]
+}

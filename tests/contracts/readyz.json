@@ -1,0 +1,8 @@
+{
+  "status": "ready",
+  "details": {
+    "qdrant": true,
+    "ollama": true,
+    "models": []
+  }
+}
