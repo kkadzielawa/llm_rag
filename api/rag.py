@@ -1,41 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
 from typing import Any
 
 from flashrank import RerankRequest
 
 from clients import AppClients
 from config import Settings
+from domain.retrieval import RetrievedChunk, RetrievalResult
 from observability import Observability
-
-
-@dataclass
-class RetrievedChunk:
-    text: str
-    source: str
-    source_path: str | None
-    doc_id: str | None
-    chunk_id: str | None
-    chunk_index: int | None
-    vector_score: float | None
-    rerank_score: float | None = None
-
-
-@dataclass
-class RetrievalResult:
-    hit: bool
-    context: str
-    matches: list[RetrievedChunk]
-    reason: str = ""
-
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "hit": self.hit,
-            "context": self.context,
-            "reason": self.reason,
-            "matches": [asdict(match) for match in self.matches],
-        }
 
 
 def _format_chunk(match: RetrievedChunk) -> str:

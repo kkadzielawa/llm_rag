@@ -2,31 +2,19 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
-from dataclasses import dataclass
 from typing import Any, Callable
 
 from fastapi.concurrency import run_in_threadpool
 
 from clients import AppClients
 from config import Settings
+from domain.agent import AgentRunResult, AgentStreamEvent
 from observability import Observability
 from tools import ToolContext, build_agent_tools, execute_tool_call
 from utils import sanitize_messages, truncate_text
 
-
-@dataclass
-class AgentResult:
-    final_text: str
-    loop_count: int
-    tool_calls: int
-    timed_out: bool = False
-
-
-@dataclass
-class StreamEvent:
-    type: str
-    content: str = ""
-    data: dict[str, Any] | None = None
+AgentResult = AgentRunResult
+StreamEvent = AgentStreamEvent
 
 
 def build_system_prompt(settings: Settings) -> str:

@@ -14,6 +14,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from agent import StreamEvent, run_agent
 from clients import AppClients, build_clients, ensure_collection
 from config import Settings, get_settings
+from domain.chat import ChatCompletionResult, ChatRequestRecord, ChatStreamChunk
+from domain.models import ModelDescriptor, ModelList
 from ingestion import ingest_directory, start_watchdog
 from observability import Observability
 from rag import retrieval_summary, search_knowledge_base
@@ -30,21 +32,12 @@ def _get_runtime(app: FastAPI) -> tuple[Settings, AppClients, Observability]:
 
 
 def _model_list_response(settings: Settings) -> dict[str, Any]:
-    def model_data(model_id: str, owner: str) -> dict[str, Any]:
-        return {
-            "id": model_id,
-            "object": "model",
-            "created": 0,
-            "owned_by": owner,
-        }
-
-    return {
-        "object": "list",
-        "data": [
-            model_data(settings.chat_model, "ollama"),
-            model_data(settings.rag_model, "llm_rag"),
-        ],
-    }
+    return ModelList(
+        data=(
+            ModelDescriptor(id=settings.chat_model, owner="ollama"),
+            ModelDescriptor(id=settings.rag_model, owner="llm_rag"),
+        )
+    ).as_api_response()
 
 
 def _greeting_response() -> dict[str, Any]:
@@ -66,10 +59,7 @@ def _is_short_greeting(user_query: str) -> bool:
 
 
 def _response_from_text(text: str) -> dict[str, Any]:
-    return {
-        "id": "chatcmpl",
-        "choices": [{"message": {"role": "assistant", "content": text}}],
-    }
+    return ChatCompletionResult(text=text).as_api_response()
 
 
 def _plain_data(value: Any) -> Any:
@@ -89,7 +79,7 @@ def _content_from_ollama_response(response: Any) -> str:
 
 
 def _sse_chunk(content: str) -> str:
-    payload = {"id": "chatcmpl", "choices": [{"delta": {"content": content}}]}
+    payload = ChatStreamChunk(content=content).as_sse_payload()
     return f"data: {json.dumps(payload)}\n\n"
 
 
@@ -305,12 +295,17 @@ def create_app(
         if request.model not in {current_settings.chat_model, current_settings.rag_model}:
             raise HTTPException(status_code=404, detail=f"Model '{request.model}' is not available")
 
-        messages = [{"role": message.role, "content": message.content} for message in request.messages]
+        chat_record = ChatRequestRecord.from_api_messages(
+            model=request.model,
+            messages=request.messages,
+            stream=request.stream,
+        )
+        messages = chat_record.provider_messages()
         request_id = uuid.uuid4().hex
         trace_input = {
             "request_id": request_id,
-            "model": request.model,
-            "stream": request.stream,
+            "model": chat_record.model,
+            "stream": chat_record.stream,
             "messages": sanitize_messages(messages),
             "tool_count": len(build_agent_tools()),
         }

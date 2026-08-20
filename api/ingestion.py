@@ -3,7 +3,6 @@ from __future__ import annotations
 import datetime as dt
 import os
 import uuid
-from dataclasses import dataclass
 from pathlib import Path
 
 from pypdf import PdfReader
@@ -13,17 +12,11 @@ from watchdog.observers.polling import PollingObserver as Observer
 
 from clients import AppClients
 from config import Settings
+from domain.ingestion import IngestionJobResult
 from observability import Observability
 from utils import is_hidden_path, normalize_whitespace, stable_hash, truncate_text
 
-
-@dataclass
-class IngestResult:
-    status: str
-    message: str
-    document_id: str | None = None
-    chunks_indexed: int = 0
-    source: str | None = None
+IngestResult = IngestionJobResult
 
 
 def read_file_text(filepath: str) -> str:
