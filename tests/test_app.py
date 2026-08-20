@@ -5,13 +5,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
-
 from config import Settings
+from fastapi.testclient import TestClient
 from main import create_app
 from observability import Observability
-from tests.fakes import FakeQdrant, build_app_clients, qdrant_point
 
+from tests.fakes import FakeQdrant, build_app_clients, qdrant_point
 
 CONTRACT_DIR = Path(__file__).parent / "contracts"
 pytestmark = [pytest.mark.unit, pytest.mark.offline]
@@ -221,7 +220,9 @@ def test_chat_completion_planned_openai_choice_fields(app_client):
     assert body["choices"][0]["finish_reason"] == "stop"
 
 
-@pytest.mark.xfail(reason="planned OpenAI compatibility gap: streaming chunks lack object, created, model, and finish_reason")
+@pytest.mark.xfail(
+    reason="planned OpenAI compatibility gap: streaming chunks lack object, created, model, and finish_reason"
+)
 def test_streaming_planned_openai_chunk_metadata_fields(app_client):
     client, settings, _, _ = app_client
 

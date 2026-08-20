@@ -3,12 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic import BaseModel, Field, ValidationError
-
 from clients import AppClients
 from config import Settings
 from ingestion import summarize_document
 from observability import Observability
+from pydantic import BaseModel, Field, ValidationError
 from rag import RetrievalResult, search_knowledge_base
 from utils import load_json_arguments, truncate_text
 from web_search import web_search
@@ -102,7 +101,9 @@ def execute_tool_call(tool_call: dict[str, Any], context: ToolContext) -> ToolEx
         arguments = _validate_args(name, raw_arguments)
     except (ValidationError, ValueError) as exc:
         content = f"Error: Invalid arguments for '{name}': {exc}"
-        return ToolExecutionResult(name=name, content=content, raw_content=content, ok=False, metadata={"error": str(exc)})
+        return ToolExecutionResult(
+            name=name, content=content, raw_content=content, ok=False, metadata={"error": str(exc)}
+        )
 
     with context.observability.span(
         context.parent_observation,
@@ -122,21 +123,27 @@ def execute_tool_call(tool_call: dict[str, Any], context: ToolContext) -> ToolEx
             metadata = {"hit": result.hit, "reason": result.reason, "matches": len(result.matches)}
             if hasattr(span, "update"):
                 span.update(output=metadata)
-            return ToolExecutionResult(name=name, content=content, raw_content=content, ok=result.hit, metadata=metadata)
+            return ToolExecutionResult(
+                name=name, content=content, raw_content=content, ok=result.hit, metadata=metadata
+            )
 
         if name == "web_search":
             content = web_search(arguments.query, context.settings, context.observability, span)
             metadata = {"provider": context.settings.web_search_provider}
             if hasattr(span, "update"):
                 span.update(output=truncate_text(content, 1000))
-            return ToolExecutionResult(name=name, content=content, raw_content=content, ok="failed" not in content.lower(), metadata=metadata)
+            return ToolExecutionResult(
+                name=name, content=content, raw_content=content, ok="failed" not in content.lower(), metadata=metadata
+            )
 
         if name == "summarize_document":
             content = summarize_document(arguments.filename_hint, context.settings.docs_dir)
             metadata = {"filename_hint": arguments.filename_hint}
             if hasattr(span, "update"):
                 span.update(output=truncate_text(content, 1000))
-            return ToolExecutionResult(name=name, content=content, raw_content=content, ok=not content.startswith("Error"), metadata=metadata)
+            return ToolExecutionResult(
+                name=name, content=content, raw_content=content, ok=not content.startswith("Error"), metadata=metadata
+            )
 
         content = f"Error: Tool '{name}' not found."
         if hasattr(span, "update"):

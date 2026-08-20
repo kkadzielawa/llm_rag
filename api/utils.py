@@ -47,4 +47,3 @@ def is_hidden_path(path: str | os.PathLike[str]) -> bool:
 
 def normalize_whitespace(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
-

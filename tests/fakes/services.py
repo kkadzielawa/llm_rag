@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
 from clients import AppClients
-
 
 DEFAULT_CHAT_RESPONSE = {"message": {"content": "hello there", "tool_calls": []}}
 
@@ -20,7 +19,7 @@ class FakePoint:
 
 class FakeClock:
     def __init__(self, now: datetime | None = None) -> None:
-        self._now = now or datetime(2026, 8, 19, 12, 0, tzinfo=timezone.utc)
+        self._now = now or datetime(2026, 8, 19, 12, 0, tzinfo=UTC)
 
     def now(self) -> datetime:
         return self._now
@@ -83,7 +82,7 @@ class FakeOllama:
         self.embed_calls: list[tuple[str, str]] = []
 
     @classmethod
-    def with_chat_content(cls, content: str) -> "FakeOllama":
+    def with_chat_content(cls, content: str) -> FakeOllama:
         return cls([{"message": {"content": content, "tool_calls": []}}])
 
     def list(self) -> dict[str, list[dict[str, str]]]:
@@ -98,7 +97,9 @@ class FakeOllama:
         self.embed_calls.append((model, input))
         return {"embeddings": [[0.1] * 768]}
 
-    def chat(self, model: str, messages: list[dict[str, Any]], tools: Any = None, stream: bool = False) -> dict[str, Any]:
+    def chat(
+        self, model: str, messages: list[dict[str, Any]], tools: Any = None, stream: bool = False
+    ) -> dict[str, Any]:
         index = min(len(self.chat_calls), len(self.chat_responses) - 1)
         self.chat_calls.append(
             {

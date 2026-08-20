@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import requests
 from bs4 import BeautifulSoup
-
 from config import Settings
 from observability import Observability
 from utils import truncate_text
@@ -45,7 +44,9 @@ def web_search(
                 all_text = soup.get_text(separator=" | ", strip=True)
                 chunks = [chunk.strip() for chunk in all_text.split(" | ")]
                 formatted_results = [
-                    chunk for chunk in chunks if len(chunk) > 40 and "DuckDuckGo" not in chunk and "Settings" not in chunk
+                    chunk
+                    for chunk in chunks
+                    if len(chunk) > 40 and "DuckDuckGo" not in chunk and "Settings" not in chunk
                 ][:4]
 
             if not formatted_results:
@@ -59,4 +60,3 @@ def web_search(
             if hasattr(span, "update"):
                 span.update(output={"error": str(exc)})
             return f"Web search failed: {str(exc)}"
-

@@ -42,10 +42,7 @@ class Settings(BaseSettings):
     @property
     def langfuse_is_configured(self) -> bool:
         return bool(
-            self.langfuse_enabled
-            and self.langfuse_public_key
-            and self.langfuse_secret_key
-            and self.langfuse_base_url
+            self.langfuse_enabled and self.langfuse_public_key and self.langfuse_secret_key and self.langfuse_base_url
         )
 
 

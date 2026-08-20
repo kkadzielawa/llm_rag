@@ -3,12 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from config import Settings
 from flashrank import Ranker
 from ollama import Client as OllamaClient
 from qdrant_client import QdrantClient
 from qdrant_client.http import models
-
-from config import Settings
 
 
 @dataclass
@@ -37,4 +36,3 @@ def ensure_collection(clients: AppClients, settings: Settings) -> None:
                 distance=models.Distance.COSINE,
             ),
         )
-

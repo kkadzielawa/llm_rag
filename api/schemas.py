@@ -26,4 +26,3 @@ class RagSearchResponse(BaseModel):
     hit: bool
     context: str
     matches: list[dict]
-

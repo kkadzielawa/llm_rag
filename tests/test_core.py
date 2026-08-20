@@ -3,14 +3,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from agent import run_agent
 from config import Settings
 from ingestion import ingest_file
 from observability import Observability
 from rag import search_knowledge_base
-from tests.fakes import FakeOllama, FakeQdrant, FakeRanker, build_app_clients, qdrant_point
 
+from tests.fakes import FakeOllama, FakeQdrant, FakeRanker, build_app_clients, qdrant_point
 
 pytestmark = [pytest.mark.unit, pytest.mark.offline]
 
@@ -24,9 +23,7 @@ async def test_agent_executes_tool_loop_and_returns_final_answer(tmp_path: Path)
             {
                 "message": {
                     "content": "Searching now.",
-                    "tool_calls": [
-                        {"function": {"name": "search_knowledge_base", "arguments": {"query": "alpha"}}}
-                    ],
+                    "tool_calls": [{"function": {"name": "search_knowledge_base", "arguments": {"query": "alpha"}}}],
                 }
             },
             {"message": {"content": "Alpha is in notes.txt.", "tool_calls": []}},

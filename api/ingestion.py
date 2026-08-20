@@ -5,16 +5,15 @@ import os
 import uuid
 from pathlib import Path
 
-from pypdf import PdfReader
-from qdrant_client.http import models
-from watchdog.events import PatternMatchingEventHandler
-from watchdog.observers.polling import PollingObserver as Observer
-
 from clients import AppClients
 from config import Settings
 from domain.ingestion import IngestionJobResult
 from observability import Observability
+from pypdf import PdfReader
+from qdrant_client.http import models
 from utils import is_hidden_path, normalize_whitespace, stable_hash, truncate_text
+from watchdog.events import PatternMatchingEventHandler
+from watchdog.observers.polling import PollingObserver as Observer
 
 IngestResult = IngestionJobResult
 
@@ -22,15 +21,13 @@ IngestResult = IngestionJobResult
 def read_file_text(filepath: str) -> str:
     if filepath.lower().endswith(".pdf"):
         reader = PdfReader(filepath)
-        return normalize_whitespace(
-            " ".join(page.extract_text() for page in reader.pages if page.extract_text())
-        )
+        return normalize_whitespace(" ".join(page.extract_text() for page in reader.pages if page.extract_text()))
 
     try:
-        with open(filepath, "r", encoding="utf-8") as handle:
+        with open(filepath, encoding="utf-8") as handle:
             return handle.read()
     except Exception:
-        with open(filepath, "r", encoding="latin-1") as handle:
+        with open(filepath, encoding="latin-1") as handle:
             return handle.read()
 
 
@@ -116,7 +113,9 @@ def ingest_file(
             chunks = chunk_text(text, settings.chunk_size_words, settings.chunk_stride_words)
 
             if not chunks:
-                return IngestResult(status="skipped", message="No chunks generated.", document_id=document_id, source=source)
+                return IngestResult(
+                    status="skipped", message="No chunks generated.", document_id=document_id, source=source
+                )
 
             points = []
             for index, chunk in enumerate(chunks):

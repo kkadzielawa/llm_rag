@@ -123,3 +123,12 @@ To verify the production API image from a clean Docker build cache:
 ```bash
 make docker-build-clean
 ```
+
+Run the same local quality gates as CI with:
+
+```bash
+make ci
+```
+
+That command checks formatting, linting, domain type safety, unit tests,
+dependency audit, and Docker Compose configuration.

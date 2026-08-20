@@ -5,14 +5,12 @@ from pathlib import Path
 
 import domain
 import pytest
-
 from domain.agent import AgentRunResult, AgentStreamEvent
 from domain.chat import ChatCompletionResult, ChatMessage, ChatRequestRecord, ChatStreamChunk
 from domain.ingestion import IngestionJobResult
 from domain.models import ModelDescriptor, ModelList, ModelUsage
-from domain.retrieval import RetrievedChunk, RetrievalResult
+from domain.retrieval import RetrievalResult, RetrievedChunk
 from domain.telemetry import TelemetryAttributes
-
 
 pytestmark = [pytest.mark.unit, pytest.mark.offline]
 

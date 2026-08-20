@@ -13,6 +13,7 @@ COPY requirements/test.lock /tmp/requirements-test.lock
 RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-test.lock
 
 COPY api/ /app
+COPY pyproject.toml /pyproject.toml
 COPY pytest.ini /pytest.ini
 COPY tests/ /tests
 ENV PYTHONPATH=/app:/

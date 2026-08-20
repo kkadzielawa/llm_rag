@@ -7,15 +7,14 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
-from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse, StreamingResponse
-
 from agent import StreamEvent, run_agent
 from clients import AppClients, build_clients, ensure_collection
 from config import Settings, get_settings
 from domain.chat import ChatCompletionResult, ChatRequestRecord, ChatStreamChunk
 from domain.models import ModelDescriptor, ModelList
+from fastapi import FastAPI, HTTPException
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse, StreamingResponse
 from ingestion import ingest_directory, start_watchdog
 from observability import Observability
 from rag import retrieval_summary, search_knowledge_base
@@ -271,7 +270,9 @@ def create_app(
             name="bulk_ingest_docs",
             input={"docs_dir": current_settings.docs_dir},
         ) as trace:
-            results = ingest_directory(current_settings.docs_dir, current_clients, current_settings, current_observability, trace)
+            results = ingest_directory(
+                current_settings.docs_dir, current_clients, current_settings, current_observability, trace
+            )
             indexed = sum(result.chunks_indexed for result in results if result.status == "success")
             trace.update(output={"files_processed": len(results), "chunks_indexed": indexed})
         return IngestResponse(status="success", message=f"Processed {len(results)} files and indexed {indexed} chunks.")
@@ -283,9 +284,16 @@ def create_app(
             name="rag_search_debug",
             input={"query": payload.query},
         ) as trace:
-            result = search_knowledge_base(payload.query, current_clients, current_settings, current_observability, trace)
+            result = search_knowledge_base(
+                payload.query, current_clients, current_settings, current_observability, trace
+            )
             trace.update(output=retrieval_summary(result))
-        return RagSearchResponse(query=payload.query, hit=result.hit, context=result.context, matches=[match.__dict__ for match in result.matches])
+        return RagSearchResponse(
+            query=payload.query,
+            hit=result.hit,
+            context=result.context,
+            matches=[match.__dict__ for match in result.matches],
+        )
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: ChatCompletionRequest):
@@ -322,6 +330,7 @@ def create_app(
 
         if request.model == current_settings.chat_model:
             if request.stream:
+
                 async def direct_event_generator():
                     result = await _run_direct_chat(
                         request,
@@ -353,6 +362,7 @@ def create_app(
             )
 
         if request.stream:
+
             async def event_generator():
                 queue: asyncio.Queue[StreamEvent | object] = asyncio.Queue()
                 sentinel = object()

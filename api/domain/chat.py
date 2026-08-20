@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-
 ChatRole = Literal["system", "user", "assistant", "tool"]
 
 
@@ -43,7 +42,7 @@ class ChatRequestRecord:
         model: str,
         messages: list[Any],
         stream: bool,
-    ) -> "ChatRequestRecord":
+    ) -> ChatRequestRecord:
         return cls(
             model=model,
             messages=tuple(ChatMessage(role=message.role, content=message.content) for message in messages),

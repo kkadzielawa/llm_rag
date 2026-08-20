@@ -2,11 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from flashrank import RerankRequest
-
 from clients import AppClients
 from config import Settings
-from domain.retrieval import RetrievedChunk, RetrievalResult
+from domain.retrieval import RetrievalResult, RetrievedChunk
+from flashrank import RerankRequest
 from observability import Observability
 
 
@@ -36,7 +35,9 @@ def search_knowledge_base(
     ) as span:
         try:
             query_input = f"search_query: {query}"
-            with observability.span(span, name="embed_query", as_type="embedding", input={"query": query}) as embed_span:
+            with observability.span(
+                span, name="embed_query", as_type="embedding", input={"query": query}
+            ) as embed_span:
                 embed_res = clients.ollama.embed(model=settings.embedding_model, input=query_input)
                 vector = embed_res["embeddings"][0]
                 embed_span.update(output={"dimensions": len(vector)})
@@ -54,7 +55,9 @@ def search_knowledge_base(
             if hasattr(span, "update"):
                 span.update(output={"top_vector_score": top_score})
             if top_score < settings.rag_vector_score_threshold:
-                return RetrievalResult(hit=False, context="No internal data found.", matches=[], reason="low_vector_score")
+                return RetrievalResult(
+                    hit=False, context="No internal data found.", matches=[], reason="low_vector_score"
+                )
 
             unique_passages: dict[str, Any] = {}
             for hit in qdrant_results:
@@ -103,13 +106,13 @@ def search_knowledge_base(
 
             top_matches = sorted(
                 ordered_chunks,
-                key=lambda chunk: (
-                    chunk.rerank_score if chunk.rerank_score is not None else (chunk.vector_score or 0.0)
-                ),
+                key=lambda chunk: chunk.rerank_score if chunk.rerank_score is not None else (chunk.vector_score or 0.0),
                 reverse=True,
             )[: settings.rag_return_top_k]
             if not top_matches:
-                return RetrievalResult(hit=False, context="No internal data found.", matches=[], reason="no_reranked_results")
+                return RetrievalResult(
+                    hit=False, context="No internal data found.", matches=[], reason="no_reranked_results"
+                )
 
             context = "\n\n".join(_format_chunk(match) for match in top_matches)
             if hasattr(span, "update"):

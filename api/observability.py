@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import contextlib
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any, Iterator
+from typing import Any
 
 from config import Settings
 
@@ -19,7 +20,7 @@ class NullObservation:
         return None
 
     @contextlib.contextmanager
-    def start_as_current_observation(self, *args: Any, **kwargs: Any) -> Iterator["NullObservation"]:
+    def start_as_current_observation(self, *args: Any, **kwargs: Any) -> Iterator[NullObservation]:
         yield NullObservation(trace_id=self.trace_id)
 
 

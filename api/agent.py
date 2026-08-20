@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
-from typing import Any, Callable
-
-from fastapi.concurrency import run_in_threadpool
+from collections.abc import Callable
+from typing import Any
 
 from clients import AppClients
 from config import Settings
 from domain.agent import AgentRunResult, AgentStreamEvent
+from fastapi.concurrency import run_in_threadpool
 from observability import Observability
 from tools import ToolContext, build_agent_tools, execute_tool_call
 from utils import sanitize_messages, truncate_text
@@ -108,7 +108,9 @@ async def run_agent(
                 tools=build_agent_tools(),
                 stream=False,
             )
-            raw_message = response.get("message", {}) if isinstance(response, dict) else getattr(response, "message", {})
+            raw_message = (
+                response.get("message", {}) if isinstance(response, dict) else getattr(response, "message", {})
+            )
             agent_message = _plain_data(raw_message)
             generation.update(
                 output=truncate_text(agent_message.get("content", ""), 2000),
@@ -127,7 +129,12 @@ async def run_agent(
 
         for tool_call in agent_message["tool_calls"]:
             tool_name = tool_call.get("function", {}).get("name", "")
-            await _emit(emit, StreamEvent(type="tool_start", content=f"*(Executing {tool_name}...)*\n", data={"tool_name": tool_name}))
+            await _emit(
+                emit,
+                StreamEvent(
+                    type="tool_start", content=f"*(Executing {tool_name}...)*\n", data={"tool_name": tool_name}
+                ),
+            )
 
             tool_context = ToolContext(
                 clients=clients,
@@ -163,4 +170,6 @@ async def run_agent(
 
     timed_out_text = "I apologize, but I had to stop thinking because the task was taking too many steps."
     await _emit(emit, StreamEvent(type="timeout", content=timed_out_text))
-    return AgentResult(final_text=timed_out_text, loop_count=settings.agent_max_loops, tool_calls=tool_count, timed_out=True)
+    return AgentResult(
+        final_text=timed_out_text, loop_count=settings.agent_max_loops, tool_calls=tool_count, timed_out=True
+    )

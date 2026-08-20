@@ -8,5 +8,5 @@ pypdf
 watchdog
 flashrank
 beautifulsoup4==4.12.3
-requests==2.31.0
+requests>=2.33.0
 langfuse>=4.0.0
