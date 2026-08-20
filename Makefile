@@ -13,11 +13,11 @@ install-dev: $(VENV)/bin/python
 	$(PIP) install --require-hashes -r requirements/test.lock
 
 test: install-dev
-	$(VENV)/bin/pytest
+	$(VENV)/bin/pytest -m "not gpu and not live_model"
 
 test-docker:
 	docker build --target test --tag $(API_TEST_IMAGE) --file api/Dockerfile .
-	docker run --rm $(API_TEST_IMAGE)
+	docker run --rm $(API_TEST_IMAGE) pytest -c /pytest.ini /tests -m "not gpu and not live_model"
 
 lock:
 	$(UV) pip compile --generate-hashes --python-version 3.11 --output-file requirements/runtime.lock requirements/runtime.in

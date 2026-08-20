@@ -2,19 +2,19 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from clients import AppClients
 from config import Settings
 from main import create_app
 from observability import Observability
+from tests.fakes import FakeQdrant, build_app_clients, qdrant_point
 
 
 CONTRACT_DIR = Path(__file__).parent / "contracts"
+pytestmark = [pytest.mark.unit, pytest.mark.offline]
 
 
 def load_contract(name: str) -> dict[str, Any]:
@@ -22,97 +22,24 @@ def load_contract(name: str) -> dict[str, Any]:
         return json.load(handle)
 
 
-class FakeQdrant:
-    def __init__(self) -> None:
-        self.points: list[SimpleNamespace] = []
-        self.query_results: list[SimpleNamespace] = []
-
-    def collection_exists(self, name: str) -> bool:
-        return True
-
-    def create_collection(self, *args, **kwargs):
-        return None
-
-    def get_collection(self, name: str):
-        return {"name": name}
-
-    def scroll(self, collection_name, scroll_filter=None, limit=1000, with_payload=False, with_vectors=False):
-        doc_id = None
-        try:
-            doc_id = scroll_filter.must[0].match.value
-        except Exception:
-            pass
-        matches = [SimpleNamespace(id=point.id) for point in self.points if point.payload.get("doc_id") == doc_id]
-        return matches, None
-
-    def delete(self, collection_name, points_selector):
-        ids = set(points_selector.points)
-        self.points = [point for point in self.points if point.id not in ids]
-
-    def upsert(self, collection_name, points):
-        ids = {point.id for point in points}
-        self.points = [point for point in self.points if point.id not in ids] + list(points)
-
-    def query_points(self, collection_name, query, limit):
-        return SimpleNamespace(points=self.query_results)
-
-
-class FakeOllama:
-    def __init__(self, chat_content: str = "hello there") -> None:
-        self.chat_content = chat_content
-        self.chat_calls: list[dict[str, Any]] = []
-        self.embed_calls: list[tuple[str, str]] = []
-
-    def list(self):
-        return {
-            "models": [
-                {"name": "qwen2.5:7b"},
-                {"name": "nomic-embed-text:latest"},
-            ]
-        }
-
-    def embed(self, model, input):
-        self.embed_calls.append((model, input))
-        return {"embeddings": [[0.1] * 768]}
-
-    def chat(self, model, messages, tools=None, stream=False):
-        self.chat_calls.append(
-            {
-                "model": model,
-                "messages": messages,
-                "tools": tools,
-                "stream": stream,
-            }
-        )
-        return {"message": {"content": self.chat_content, "tool_calls": []}}
-
-
-class FakeRanker:
-    def rerank(self, request):
-        return [{"id": "0", "score": 0.97}]
-
-
 @pytest.fixture()
 def app_client(tmp_path: Path):
     docs_dir = tmp_path / "docs"
     docs_dir.mkdir()
     settings = Settings(docs_dir=str(docs_dir), langfuse_enabled=False)
-    qdrant = FakeQdrant()
-    qdrant.query_results = [
-        SimpleNamespace(
-            score=0.95,
-            payload={
-                "text": "alpha fact",
-                "source": "notes.txt",
-                "source_path": "/tmp/notes.txt",
-                "doc_id": "doc1",
-                "chunk_id": "chunk1",
-                "chunk_index": 0,
-            },
-        )
-    ]
-    ollama = FakeOllama()
-    clients = AppClients(qdrant=qdrant, ollama=ollama, ranker=FakeRanker())
+    qdrant = FakeQdrant(
+        query_results=[
+            qdrant_point(
+                text="alpha fact",
+                source="notes.txt",
+                source_path="/tmp/notes.txt",
+                doc_id="doc1",
+                chunk_id="chunk1",
+                chunk_index=0,
+            )
+        ]
+    )
+    clients = build_app_clients(qdrant=qdrant)
     app = create_app(
         settings=settings,
         clients=clients,
