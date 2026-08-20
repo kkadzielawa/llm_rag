@@ -3,6 +3,7 @@ api/docs/
 ollama_data/
 qdrant_data/
 flashrank_cache/
+:memory:.ses
 
 # Python
 __pycache__/

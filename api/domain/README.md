@@ -23,3 +23,12 @@ Metrics guidance:
   arguments, request ids, and arbitrary error strings.
 - Trace payloads may include redacted text snippets, but metric attributes should
   stay low-cardinality.
+
+Provider guidance:
+
+- Provider contracts normalize model identity, capabilities, finish reasons,
+  usage counters, timings, tool calls, and error categories before data reaches
+  application services.
+- Missing provider usage or timing fields are unknown and must stay `None`.
+  Do not fabricate zero token counts or durations unless the provider explicitly
+  returned zero.

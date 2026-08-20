@@ -35,7 +35,7 @@ jobs:
         run: python -m ruff check api tests
 
       - name: Type check domain contracts
-        run: python -m mypy api/domain
+        run: python -m mypy api/domain api/providers
 
       - name: Unit tests
         run: python -m pytest -m unit -q

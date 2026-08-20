@@ -19,7 +19,7 @@ lint: install-dev
 	$(VENV)/bin/python -m ruff check api tests
 
 type-check: install-dev
-	$(VENV)/bin/python -m mypy api/domain
+	$(VENV)/bin/python -m mypy api/domain api/providers
 
 test: install-dev
 	$(VENV)/bin/pytest -m "not gpu and not live_model"
