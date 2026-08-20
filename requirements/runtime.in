@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+qdrant-client
+ollama
+pydantic
+pydantic-settings
+pypdf
+watchdog
+flashrank
+beautifulsoup4==4.12.3
+requests==2.31.0
+langfuse>=4.0.0

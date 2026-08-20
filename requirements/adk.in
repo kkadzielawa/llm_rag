@@ -1,0 +1,3 @@
+# Reserved for Phase 3 agent-runtime work.
+# Keep ADK out of runtime and test installs until the ADK spike is implemented.
+google-adk

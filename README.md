@@ -71,11 +71,55 @@ The Langfuse UI will be available at `http://localhost:3001` in that mode.
 - Retrieval and reranking are in `api/rag.py`.
 - Ingestion and file watching are in `api/ingestion.py`.
 - Tool dispatch is in `api/tools.py`.
+- The phased architecture and implementation handoffs are in
+  [`docs/plan/README.md`](docs/plan/README.md).
+
+## Python and Dependencies
+
+The supported Python version is `3.11`, recorded in `.python-version`.
+Dependencies are split into input files and hash-locked install files:
+
+- `requirements/runtime.in` describes production API dependencies.
+- `requirements/test.in` adds local test dependencies.
+- `requirements/adk.in` is reserved for Phase 3 and is not installed yet.
+- `requirements/runtime.lock` is the production install source.
+- `requirements/test.lock` is the local development and test install source.
+
+Install the local development environment from the repository root:
+
+```bash
+make install-dev
+```
+
+Regenerate locks after editing `requirements/*.in` with:
+
+```bash
+make lock
+```
+
+That command requires `uv` on your PATH. The generated lock files are installed
+with `pip --require-hashes` by both local commands and the API Docker image.
 
 ## Tests
 
-Run the unit tests with:
+Run the canonical reproducible test command with:
 
 ```bash
-pytest
+make test-docker
+```
+
+That command builds and runs the Python 3.11 Docker test target from
+`requirements/test.lock`.
+
+If your local shell is already using Python 3.11, run the same suite in a local
+virtual environment with:
+
+```bash
+make test
+```
+
+To verify the production API image from a clean Docker build cache:
+
+```bash
+make docker-build-clean
 ```
