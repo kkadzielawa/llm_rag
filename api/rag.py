@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
+import threading
+from types import SimpleNamespace
 from typing import Any
 
 from clients import AppClients
 from config import Settings
 from domain.retrieval import RetrievalResult, RetrievedChunk
-from flashrank import RerankRequest
 from observability import Observability
 
 
@@ -18,6 +20,36 @@ def _format_chunk(match: RetrievedChunk) -> str:
     if match.rerank_score is not None:
         source_bits.append(f"rerank_score={match.rerank_score:.4f}")
     return f"[{' | '.join(source_bits)}]\n{match.text}"
+
+
+def _run_provider_call(coro: Any) -> Any:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+
+    result: dict[str, Any] = {}
+
+    def runner() -> None:
+        try:
+            result["value"] = asyncio.run(coro)
+        except Exception as exc:  # pragma: no cover - re-raised in caller thread
+            result["error"] = exc
+
+    thread = threading.Thread(target=runner)
+    thread.start()
+    thread.join()
+    if "error" in result:
+        raise result["error"]
+    return result["value"]
+
+
+def _rerank_request(ranker: Any, query: str, passages: list[dict[str, Any]]) -> Any:
+    if not ranker.__class__.__module__.startswith("flashrank"):
+        return SimpleNamespace(query=query, passages=passages)
+    from flashrank import RerankRequest
+
+    return RerankRequest(query=query, passages=passages)
 
 
 def search_knowledge_base(
@@ -38,8 +70,8 @@ def search_knowledge_base(
             with observability.span(
                 span, name="embed_query", as_type="embedding", input={"query": query}
             ) as embed_span:
-                embed_res = clients.ollama.embed(model=settings.embedding_model, input=query_input)
-                vector = embed_res["embeddings"][0]
+                embed_res = _run_provider_call(clients.embedding_provider.embed(settings.embedding_model, [query_input]))
+                vector = list(embed_res.vectors[0])
                 embed_span.update(output={"dimensions": len(vector)})
 
             qdrant_results = clients.qdrant.query_points(
@@ -83,7 +115,7 @@ def search_knowledge_base(
 
             rerank_scores: dict[str, float] = {}
             if clients.ranker is not None and passages:
-                rerank_request = RerankRequest(query=query, passages=passages)
+                rerank_request = _rerank_request(clients.ranker, query, passages)
                 reranked = clients.ranker.rerank(rerank_request)
                 if reranked:
                     best_score = reranked[0].get("score", 0.0)

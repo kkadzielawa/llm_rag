@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import os
+import threading
 import uuid
 from pathlib import Path
+from typing import Any
 
 from clients import AppClients
 from config import Settings
@@ -80,9 +83,31 @@ def delete_existing_document_points(clients: AppClients, settings: Settings, doc
     return len(existing_points)
 
 
+def _run_provider_call(coro: Any) -> Any:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+
+    result: dict[str, Any] = {}
+
+    def runner() -> None:
+        try:
+            result["value"] = asyncio.run(coro)
+        except Exception as exc:  # pragma: no cover - re-raised in caller thread
+            result["error"] = exc
+
+    thread = threading.Thread(target=runner)
+    thread.start()
+    thread.join()
+    if "error" in result:
+        raise result["error"]
+    return result["value"]
+
+
 def _embed_chunk(clients: AppClients, settings: Settings, chunk: str) -> list[float]:
-    embed_res = clients.ollama.embed(model=settings.embedding_model, input=chunk)
-    return embed_res["embeddings"][0]
+    embed_res = _run_provider_call(clients.embedding_provider.embed(settings.embedding_model, [chunk]))
+    return list(embed_res.vectors[0])
 
 
 def ingest_file(

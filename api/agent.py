@@ -8,7 +8,8 @@ from typing import Any
 from clients import AppClients
 from config import Settings
 from domain.agent import AgentRunResult, AgentStreamEvent
-from fastapi.concurrency import run_in_threadpool
+from domain.chat import ChatMessage
+from domain.provider import ChatProviderRequest, ModelIdentity, ProviderToolCall
 from observability import Observability
 from tools import ToolContext, build_agent_tools, execute_tool_call
 from utils import sanitize_messages, truncate_text
@@ -61,14 +62,19 @@ def _chunk_text_for_stream(text: str, chunk_size: int = 3) -> list[str]:
     return [" ".join(words[i : i + chunk_size]) + " " for i in range(0, len(words), chunk_size)]
 
 
-def _plain_data(value: Any) -> Any:
-    if hasattr(value, "model_dump"):
-        return value.model_dump(exclude_none=True)
-    if isinstance(value, dict):
-        return {key: _plain_data(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_plain_data(item) for item in value]
-    return value
+def _provider_tool_call_as_agent_message(call: ProviderToolCall) -> dict[str, Any]:
+    payload: dict[str, Any] = {"function": {"name": call.name, "arguments": dict(call.arguments)}}
+    if call.call_id is not None:
+        payload["id"] = call.call_id
+    return payload
+
+
+def _provider_request(messages: list[dict[str, Any]], settings: Settings, clients: AppClients) -> ChatProviderRequest:
+    return ChatProviderRequest(
+        model=ModelIdentity(provider=clients.chat_provider.provider_id, model_id=settings.chat_model),
+        messages=tuple(ChatMessage(role=message["role"], content=message.get("content", "")) for message in messages),
+        tools=tuple(build_agent_tools()),
+    )
 
 
 async def _emit(emit: Callable[[StreamEvent], Any] | None, event: StreamEvent) -> None:
@@ -97,21 +103,16 @@ async def run_agent(
 
         with observability.span(
             parent_observation,
-            name="ollama.chat",
+            name="model_provider.chat",
             as_type="generation",
             input={"messages": sanitize_messages(messages), "model": settings.chat_model},
         ) as generation:
-            response = await run_in_threadpool(
-                clients.ollama.chat,
-                model=settings.chat_model,
-                messages=messages,
-                tools=build_agent_tools(),
-                stream=False,
-            )
-            raw_message = (
-                response.get("message", {}) if isinstance(response, dict) else getattr(response, "message", {})
-            )
-            agent_message = _plain_data(raw_message)
+            response = await clients.chat_provider.chat(_provider_request(messages, settings, clients))
+            agent_message = {
+                "role": response.message.role,
+                "content": response.message.content,
+                "tool_calls": [_provider_tool_call_as_agent_message(call) for call in response.tool_calls],
+            }
             generation.update(
                 output=truncate_text(agent_message.get("content", ""), 2000),
                 metadata={"tool_calls": len(agent_message.get("tool_calls", []) or [])},
@@ -142,7 +143,7 @@ async def run_agent(
                 observability=observability,
                 parent_observation=parent_observation,
             )
-            result = await run_in_threadpool(execute_tool_call, tool_call, tool_context)
+            result = execute_tool_call(tool_call, tool_context)
             tool_count += 1
 
             messages.append(

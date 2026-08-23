@@ -27,7 +27,7 @@ class ChatProvider(Protocol):
         """Return a complete chat response."""
         ...
 
-    async def stream_chat(self, request: ChatProviderRequest) -> AsyncIterator[ChatProviderStreamEvent]:
+    def stream_chat(self, request: ChatProviderRequest) -> AsyncIterator[ChatProviderStreamEvent]:
         """Yield provider deltas and a final message_end event."""
         ...
 

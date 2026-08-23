@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from clients import AppClients
+from providers.ollama import OllamaProvider
 
 DEFAULT_CHAT_RESPONSE = {"message": {"content": "hello there", "tool_calls": []}}
 
@@ -94,12 +95,15 @@ class FakeOllama:
         }
 
     def embed(self, model: str, input: str) -> dict[str, list[list[float]]]:
+        if isinstance(input, list):
+            self.embed_calls.extend((model, item) for item in input)
+            return {"embeddings": [[0.1] * 768 for _ in input]}
         self.embed_calls.append((model, input))
         return {"embeddings": [[0.1] * 768]}
 
     def chat(
         self, model: str, messages: list[dict[str, Any]], tools: Any = None, stream: bool = False
-    ) -> dict[str, Any]:
+    ) -> Any:
         index = min(len(self.chat_calls), len(self.chat_responses) - 1)
         self.chat_calls.append(
             {
@@ -109,7 +113,21 @@ class FakeOllama:
                 "stream": stream,
             }
         )
-        return self.chat_responses[index]
+        response = self.chat_responses[index]
+        if stream:
+            content = response.get("message", {}).get("content", "")
+            midpoint = max(1, len(content) // 2)
+            return iter(
+                [
+                    {"message": {"content": content[:midpoint]}, "done": False},
+                    {
+                        "message": {"content": content[midpoint:]},
+                        "done": True,
+                        "done_reason": "stop",
+                    },
+                ]
+            )
+        return response
 
 
 class FakeRanker:
@@ -128,8 +146,11 @@ def build_app_clients(
     ollama: FakeOllama | None = None,
     ranker: FakeRanker | None = None,
 ) -> AppClients:
+    ollama_client = ollama or FakeOllama()
+    ollama_provider = OllamaProvider(ollama_client)
     return AppClients(
         qdrant=qdrant or FakeQdrant(),
-        ollama=ollama or FakeOllama(),
+        chat_provider=ollama_provider,
+        embedding_provider=ollama_provider,
         ranker=ranker or FakeRanker(),
     )

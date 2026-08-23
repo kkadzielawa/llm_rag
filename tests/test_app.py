@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from config import Settings
-from fastapi.testclient import TestClient
 from main import create_app
 from observability import Observability
 
@@ -14,6 +15,60 @@ from tests.fakes import FakeQdrant, build_app_clients, qdrant_point
 
 CONTRACT_DIR = Path(__file__).parent / "contracts"
 pytestmark = [pytest.mark.unit, pytest.mark.offline]
+
+
+class LocalASGIResponse:
+    def __init__(self, response: httpx.Response) -> None:
+        self.status_code = response.status_code
+        self.headers = response.headers
+        self._content = response.content
+
+    def json(self) -> Any:
+        return json.loads(self._content.decode())
+
+    def iter_lines(self):
+        return self._content.decode().splitlines()
+
+
+class LocalASGIStream:
+    def __init__(self, response: LocalASGIResponse) -> None:
+        self._response = response
+
+    def __enter__(self) -> LocalASGIResponse:
+        return self._response
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        return None
+
+
+class LocalASGIClient:
+    def __init__(self, app) -> None:
+        self.app = app
+        self._lifespan = None
+
+    def __enter__(self):
+        self._lifespan = self.app.router.lifespan_context(self.app)
+        asyncio.run(self._lifespan.__aenter__())
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        if self._lifespan is not None:
+            asyncio.run(self._lifespan.__aexit__(exc_type, exc, traceback))
+
+    def get(self, url: str) -> LocalASGIResponse:
+        return asyncio.run(self._request("GET", url))
+
+    def post(self, url: str, json: dict[str, Any] | None = None) -> LocalASGIResponse:
+        return asyncio.run(self._request("POST", url, json=json))
+
+    def stream(self, method: str, url: str, json: dict[str, Any] | None = None) -> LocalASGIStream:
+        return LocalASGIStream(asyncio.run(self._request(method, url, json=json)))
+
+    async def _request(self, method: str, url: str, json: dict[str, Any] | None = None) -> LocalASGIResponse:
+        transport = httpx.ASGITransport(app=self.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            response = await client.request(method, url, json=json)
+        return LocalASGIResponse(response)
 
 
 def load_contract(name: str) -> dict[str, Any]:
@@ -46,7 +101,7 @@ def app_client(tmp_path: Path):
         start_background_tasks=False,
     )
 
-    with TestClient(app) as client:
+    with LocalASGIClient(app) as client:
         yield client, settings, clients, docs_dir
 
 
@@ -150,8 +205,8 @@ def test_chat_completion_streaming_sse_order_and_done(app_client):
         payloads = sse_payloads(response)
 
     assert payloads == [
-        json.dumps({"id": "chatcmpl", "choices": [{"delta": {"content": "hello "}}]}),
-        json.dumps({"id": "chatcmpl", "choices": [{"delta": {"content": "there "}}]}),
+        json.dumps({"id": "chatcmpl", "choices": [{"delta": {"content": "hello"}}]}),
+        json.dumps({"id": "chatcmpl", "choices": [{"delta": {"content": " there"}}]}),
         "[DONE]",
     ]
 
